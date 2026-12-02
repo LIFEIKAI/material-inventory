@@ -132,6 +132,21 @@
   .x-btn{width:34px;height:34px;border:1px solid var(--line);background:#fff;color:var(--ink-2);
     border-radius:8px;cursor:pointer;font-size:16px;display:flex;align-items:center;justify-content:center}
   .x-btn:hover{border-color:var(--danger);color:var(--danger)}
+  .zero-panel{margin-top:14px;border:1px dashed #cfd8e5;border-radius:12px;background:#fbfcfe;overflow:hidden}
+  .zero-head{width:100%;border:0;background:transparent;display:flex;align-items:center;justify-content:space-between;
+    padding:11px 14px;font-size:13.5px;font-weight:600;color:var(--ink-2);cursor:pointer;font-family:inherit;text-align:left}
+  .zero-head:hover{background:#f2f6fb}
+  .zero-head .cnt{background:#e8edf5;color:var(--navy);border-radius:999px;padding:1px 8px;margin-left:6px;font-size:12px}
+  .zero-head .arrow{font-size:12px;color:var(--ink-2);transition:transform .15s}
+  .zero-panel.open .arrow{transform:rotate(180deg)}
+  .zero-body{padding:0 14px 14px}
+  .zero-body .hint{margin:0 0 10px;font-size:12px}
+  .zero-grid{display:flex;flex-wrap:wrap;gap:8px}
+  .zero-chip{background:#fff;border:1px solid var(--line);border-radius:9px;padding:7px 10px;font-size:12.5px;
+    color:var(--ink);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .zero-chip .n{font-weight:600}
+  .zero-chip .go{color:var(--navy);font-size:11.5px;cursor:pointer;border:0;background:none;padding:0;font-family:inherit}
+  .zero-chip .go:hover{text-decoration:underline}
   @media (max-width:520px){
     .in-row{grid-template-columns:1fr 92px 84px;gap:6px}
     .new-row{grid-template-columns:1fr 60px 80px 32px;gap:6px}
@@ -178,6 +193,16 @@
       <div class="hint" style="margin:0 0 6px">按仓库查看：</div>
       <div id="officeChips" style="margin-bottom:6px"></div>
       <div id="invGrid" class="grid"></div>
+      <div class="zero-panel" id="zeroPanel" style="display:none">
+        <button class="zero-head" onclick="toggleZeroPanel()">
+          <span>🧊 0库存物料<span class="cnt" id="zeroCountBadge">0</span></span>
+          <span class="arrow">▾</span>
+        </button>
+        <div class="zero-body" id="zeroBody" style="display:none">
+          <div class="hint">以下物料当前库存为 0，数据仍保留在后台；入库后会自动回到上方库存列表。</div>
+          <div class="zero-grid" id="zeroGrid"></div>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -470,11 +495,14 @@ function renderUserChip(){
 }
 
 let invOfficeFilter = "all";
+let zeroOpen = false;
 function setInvFilter(id){ invOfficeFilter = id; renderInv(); }
+function toggleZeroPanel(){ zeroOpen = !zeroOpen; renderInv(); }
 
 function renderInv(){
   const g = document.getElementById("invGrid");
   const s = document.getElementById("summary");
+  const zp = document.getElementById("zeroPanel");
   const f = invOfficeFilter;
   const stockOf = it => f === "all" ? it.stock : locQty(it, f);
   const filterName = f === "all" ? "" : officeNameById(f);
@@ -485,20 +513,19 @@ function renderInv(){
     data.offices.map(o=>`<button class="chip-btn${f===o.id?" on":""}" onclick="setInvFilter('${o.id}')">${esc(o.name)}</button>`).join("");
 
   const totalStock = data.items.reduce((a,b)=>a+stockOf(b), 0);
-  const lowCount = data.items.filter(i=>stockOf(i)>0 && stockOf(i)<i.min).length;
-  const zeroCount = data.items.filter(i=>stockOf(i)<=0).length;
+  const active = data.items.filter(i=>stockOf(i)>0);
+  const zero = data.items.filter(i=>stockOf(i)<=0);
+  const lowCount = active.filter(i=>stockOf(i)<i.min).length;
   s.innerHTML = `
-    <div class="summary-item"><div class="v">${data.items.length}</div><div class="k">物料种类</div></div>
+    <div class="summary-item"><div class="v">${active.length}</div><div class="k">在库种类</div></div>
     <div class="summary-item"><div class="v">${totalStock}</div><div class="k">${filterName ? filterName + "库存" : "总库存件数"}</div></div>
     <div class="summary-item"><div class="v">${lowCount}</div><div class="k">库存偏低</div></div>
-    <div class="summary-item"><div class="v">${zeroCount}</div><div class="k">无库存</div></div>
+    <div class="summary-item"><div class="v">${zero.length}</div><div class="k">0库存物料</div></div>
   `;
-  if(!data.items.length){ g.innerHTML = '<div class="empty">暂无物料，请到「管理」添加</div>'; return; }
-  g.innerHTML = data.items.map(it=>{
+  if(!data.items.length){ g.innerHTML = '<div class="empty">暂无物料，请到「管理」添加</div>'; zp.style.display="none"; return; }
+  g.innerHTML = active.length ? active.map(it=>{
     const qty = stockOf(it);
-    let badge = "";
-    if(qty<=0) badge = '<span class="badge zero">无库存</span>';
-    else if(qty < it.min) badge = '<span class="badge low">库存偏低</span>';
+    const badge = qty < it.min ? '<span class="badge low">库存偏低</span>' : "";
     // 分仓明细（全部视图时展示；筛选某仓库时只展示该仓库数）
     let locLine = "";
     if(f === "all"){
@@ -511,6 +538,15 @@ function renderInv(){
       ${locLine}
       <div class="item-min">预警线 ${it.min} ${esc(it.unit)}</div>
     </div>`;
+  }).join("") : `<div class="empty">${filterName ? filterName + "暂无库存物料" : "暂无在库物料"}</div>`;
+
+  zp.style.display = zero.length ? "" : "none";
+  document.getElementById("zeroCountBadge").textContent = zero.length;
+  zp.classList.toggle("open", zeroOpen);
+  document.getElementById("zeroBody").style.display = zeroOpen ? "" : "none";
+  document.getElementById("zeroGrid").innerHTML = zero.map(it=>{
+    const other = f === "all" ? 0 : Math.max(0, Number(it.stock) - locQty(it, f));
+    return `<div class="zero-chip"><span class="n">${esc(it.name)}</span>${other ? `<span style="color:var(--ink-2)">其他仓库 ${other} ${esc(it.unit)}</span>` : ""}<button class="go" onclick="switchTab('in')">去入库 →</button></div>`;
   }).join("");
 }
 
